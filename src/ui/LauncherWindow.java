@@ -197,10 +197,15 @@ public final class LauncherWindow implements UpdateManager.Ui, LauncherState.Lis
             if (since > 15 * 60 * 1000) updates.checkForUpdates();
         });
 
+        shell.addListener(SWT.Close, e -> {
+            e.doit = false;
+            if (!shell.isDisposed()) shell.dispose();
+        });
         shell.addDisposeListener(e -> shutdown());
     }
 
     private volatile long lastSelfCheckAt;
+    private volatile boolean shuttingDown;
     private Runnable periodicSelfCheck;
     private Runnable periodicAppSweep;
 
@@ -1350,6 +1355,17 @@ public final class LauncherWindow implements UpdateManager.Ui, LauncherState.Lis
 
 
     private void shutdown() {
+        if (shuttingDown) return;
+        shuttingDown = true;
+        // If a native call or HTTP worker ignores interruption, do not leave a
+        // headless java process behind after the launcher window is gone.
+        Thread watchdog = new Thread(() -> {
+            try { Thread.sleep(3_000); } catch (InterruptedException ignored) { return; }
+            System.err.println("[bigm] Quit watchdog: forcing exit after teardown timeout");
+            Runtime.getRuntime().halt(0);
+        }, "bigm-quit-watchdog");
+        watchdog.setDaemon(true);
+        watchdog.start();
         // Cancel the periodic self-check by reference (SWT forbids a null
         // runnable here — that IllegalArgumentException was the close-crash).
         // Sheet timers are gone: they refresh via LauncherState listeners now.
@@ -1518,12 +1534,14 @@ public final class LauncherWindow implements UpdateManager.Ui, LauncherState.Lis
                 // current release-read token down the override channel
                 // (Swift's launcher-token.txt flow) so no machine-owned
                 // GitHub token is ever asked for after the product key.
-                new Thread(() -> {
+                Thread bootstrap = new Thread(() -> {
                     try {
                         core.GitHubAccess.refreshRemoteOverride(core.EmbeddedToken.VALUE);
                     } catch (Throwable ignored) {
                     }
-                }, "bigm-token-bootstrap").start();
+                }, "bigm-token-bootstrap");
+                bootstrap.setDaemon(true);
+                bootstrap.start();
                 gate.close();
             } else {
                 String problem = ProductGate.keychainProblem();

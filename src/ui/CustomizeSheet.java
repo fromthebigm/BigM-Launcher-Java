@@ -164,7 +164,7 @@ public final class CustomizeSheet extends SheetShell {
             // Render off the UI thread: sips/qlmanage can block, and applying
             // must happen back on the display thread after the modal closes.
             changeLauncherIcon.setEnabled(false);
-            new Thread(() -> {
+            Thread renderer = new Thread(() -> {
                 boolean ok = false;
                 try {
                     ok = core.IconStore.applyCustomIcon(core.IconStore.LAUNCHER_ID, pickedPath);
@@ -193,7 +193,9 @@ public final class CustomizeSheet extends SheetShell {
                     iconCard.layout(true, true);
                     markContentDirty(plain);
                 });
-            }, "bigm-launcher-icon-render").start();
+            }, "bigm-launcher-icon-render");
+            renderer.setDaemon(true);
+            renderer.start();
         });
         resetLauncherIcon.addListener(SWT.Selection, e -> {
             core.IconStore.resetLauncherIcon();
