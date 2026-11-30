@@ -34,7 +34,32 @@ public final class InstallEngineDataPreservationTest {
             require(Files.readString(install.resolve("Support/cookies.store"))
                     .equals("support-backup"), "Support backup overwritten");
             System.out.println("Per-app update preservation passed: runtime replaced, user data untouched");
+
+            System.setProperty("bigm.root", root.toString());
+            Path rollback = Paths.portableData().resolve("rollback");
+            Path oldSnapshot = rollback.resolve("rigel-100"), newSnapshot = rollback.resolve("rigel-200");
+            Path otherSnapshot = rollback.resolve("other-100");
+            Files.createDirectories(oldSnapshot); Files.createDirectories(newSnapshot); Files.createDirectories(otherSnapshot);
+            Files.writeString(oldSnapshot.resolve("old.txt"), "old");
+            Files.writeString(newSnapshot.resolve("new.txt"), "new");
+            Files.writeString(otherSnapshot.resolve("keep.txt"), "keep");
+            Files.setLastModifiedTime(oldSnapshot, java.nio.file.attribute.FileTime.fromMillis(100));
+            Files.setLastModifiedTime(newSnapshot, java.nio.file.attribute.FileTime.fromMillis(200));
+            InstallEngine.pruneRollbackSnapshots("rigel");
+            require(!Files.exists(oldSnapshot), "old rollback was not pruned");
+            require(Files.exists(newSnapshot), "newest rollback was deleted");
+            require(Files.exists(otherSnapshot), "unrelated app rollback was deleted");
+
+            Path staging = Paths.portableData().resolve("staging");
+            Path stale = staging.resolve("stale"), recent = staging.resolve("recent");
+            Files.createDirectories(stale); Files.createDirectories(recent);
+            Files.setLastModifiedTime(stale, java.nio.file.attribute.FileTime.fromMillis(100));
+            InstallEngine.pruneDirectoryChildren(staging, 86_400_000L);
+            require(!Files.exists(stale), "stale staging survived");
+            require(Files.exists(recent), "recent staging was deleted");
+            System.out.println("Retention passed: newest rollback kept, stale staging pruned, unrelated data kept");
         } finally {
+            System.clearProperty("bigm.root");
             try (var paths = Files.walk(root)) {
                 for (Path p : paths.sorted(java.util.Comparator.reverseOrder()).toList()) Files.deleteIfExists(p);
             }

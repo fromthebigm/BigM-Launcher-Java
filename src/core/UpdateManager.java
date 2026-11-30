@@ -38,6 +38,15 @@ public final class UpdateManager {
     public UpdateManager(Catalog catalog, Ui ui) {
         this.catalog = catalog;
         this.ui = ui;
+        workers.execute(() -> {
+            try {
+                long oneDay = 24L * 60 * 60 * 1000;
+                InstallEngine.pruneDirectoryChildren(
+                        Paths.portableData().resolve("staging"), oneDay);
+                InstallEngine.pruneDirectoryChildren(
+                        Paths.portableData().resolve("self-update-staging"), oneDay);
+            } catch (Exception ignored) {}
+        });
     }
 
     public LauncherState state() { return state; }
@@ -164,10 +173,10 @@ public final class UpdateManager {
     private void downloadToInstallSelf(GitHubUpdates.Release release,
                                        GitHubUpdates.Asset asset, Path root) {
         String token = GitHubAccess.resolve();
+        Path staging = Paths.portableData().resolve("self-update-staging")
+                .resolve(release.tag());
         try {
             state.setDownloadMessage("Downloading " + release.tag() + "…");
-            Path staging = Paths.portableData().resolve("self-update-staging")
-                    .resolve(release.tag());
             Files.createDirectories(staging);
             Path zip = staging.resolve(asset.name());
             GitHubUpdates.downloadAsset(asset, token, zip, (u, done, total) -> {
@@ -198,6 +207,9 @@ public final class UpdateManager {
             // safely on macOS.
             System.exit(0);
         } catch (Exception failure) {
+            try {
+                InstallEngine.pruneDirectoryChildren(staging, 0);
+            } catch (Exception ignored) {}
             log("error", null, "self-update failed: " + failure.getMessage());
             state.setDownloadMessage("Self-update failed: " + failure.getMessage());
             state.setSelf(false, "", failure.getMessage());

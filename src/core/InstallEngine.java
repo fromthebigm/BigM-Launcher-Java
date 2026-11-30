@@ -74,6 +74,7 @@ public final class InstallEngine {
         // payload never lands in the live folder.
         Path staging = Paths.portableData().resolve("staging")
                 .resolve(app.id() + "-" + release.tag());
+        try {
         Path downloadDir = staging.resolve("download");
         Path extractDir = staging.resolve("payload");
         Files.createDirectories(downloadDir);
@@ -117,11 +118,13 @@ public final class InstallEngine {
             throw new IOException("landed stamp " + landed.tag() + " != release tag "
                     + release.tag() + " — rolled back");
         }
-        try {
-            deleteRecursively(staging);
-        } catch (IOException ignored) {
-        }
+        pruneRollbackSnapshots(app.id());
         TransportLog.log("install " + app.id() + ": landed at " + release.tag());
+        } finally {
+            // Success and every failure class must not leave full JDK-sized
+            // download/extract trees accumulating in portable-data.
+            try { deleteRecursively(staging); } catch (IOException ignored) {}
+        }
     }
 
     /** Remove-stamp drift never makes a loop: after install the folder reads
@@ -181,6 +184,44 @@ public final class InstallEngine {
         command.add(payload.toString() + "/");
         command.add(installDir.toString() + "/");
         run(command, null, 10 * 60);
+    }
+
+    /** Keep exactly one usable rollback per app. Only appId-epoch directories
+     *  are candidates; user data and unrelated folders are never touched. */
+    static void pruneRollbackSnapshots(String appId) throws IOException {
+        Path dir = Paths.portableData().resolve("rollback");
+        if (!Files.isDirectory(dir)) return;
+        List<Path> snapshots = new ArrayList<>();
+        try (var stream = Files.list(dir)) {
+            for (Path path : stream.toList()) {
+                String name = path.getFileName().toString();
+                if (!Files.isDirectory(path) || !name.startsWith(appId + "-")) continue;
+                String epoch = name.substring((appId + "-").length());
+                if (!epoch.chars().allMatch(Character::isDigit)) continue;
+                snapshots.add(path);
+            }
+        }
+        snapshots.sort(java.util.Comparator.comparingLong((Path p) -> {
+            try { return Files.getLastModifiedTime(p).toMillis(); }
+            catch (IOException e) { return 0L; }
+        }).reversed());
+        for (int i = 1; i < snapshots.size(); i++) deleteRecursively(snapshots.get(i));
+    }
+
+    /** Delete only direct child directories older than maxAgeMs. Used for
+     *  staging roots, never for login/settings/site-storage roots. */
+    static void pruneDirectoryChildren(Path root, long maxAgeMs) throws IOException {
+        if (!Files.isDirectory(root)) return;
+        long cutoff = System.currentTimeMillis() - Math.max(0, maxAgeMs);
+        try (var stream = Files.list(root)) {
+            for (Path child : stream.toList()) {
+                if (!Files.isDirectory(child)) continue;
+                try {
+                    if (Files.getLastModifiedTime(child).toMillis() < cutoff)
+                        deleteRecursively(child);
+                } catch (IOException ignored) {}
+            }
+        }
     }
 
     /** Newest rollback snapshot for an app, or null. Snapshot folders live
