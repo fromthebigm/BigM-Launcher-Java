@@ -60,4 +60,7 @@ if [[ "$GUI" == "1" ]]; then
   BIGM_DIAGNOSTIC_CAPTURE=1 timeout 120 ./run.sh --sheet-shot /tmp/bigm-aitest-sheet.png || true
 fi
 
+echo "[aitest] update data preservation"
+./tests/run-data-preservation.sh
+
 echo "AITEST PASS"

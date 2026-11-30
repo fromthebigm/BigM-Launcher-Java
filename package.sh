@@ -56,6 +56,16 @@ runtime
 find "$PAYLOAD" -name '.DS_Store' -delete
 find "$PAYLOAD" -name '*.dSYM' -prune -exec rm -rf {} + 2>/dev/null || true
 rm -rf "$PAYLOAD/build" "$PAYLOAD/build.sh" "$PAYLOAD/portable-data"/* 2>/dev/null || true
+# Runtime directories are placeholders only. Any actual user state, login
+# snapshot, settings, history, or Support backup is a release-blocking error.
+if find "$PAYLOAD/Support" -mindepth 1 -print -quit | grep -q .; then
+    print -u2 "REFUSING TO SHIP: Support is not empty"
+    exit 1
+fi
+if find "$PAYLOAD/portable-data" -mindepth 1 -print -quit | grep -q .; then
+    print -u2 "REFUSING TO SHIP: portable-data is not empty"
+    exit 1
+fi
 # Defensive: the product key is invited at first run and must never travel.
 grep -rl "436#2f4w9abg" "$PAYLOAD" >/dev/null 2>&1 && {
     print -u2 "REFUSING TO SHIP: product key found in payload"

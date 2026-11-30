@@ -270,10 +270,18 @@ public final class UpdateManager {
                 fi
                 # Preserve user-owned data from the live root.
                 if [ -d "$ROOT/Support" ]; then
-                    /usr/bin/ditto "$ROOT/Support" "$NEW/Support" || true
+                    if ! /usr/bin/ditto "$ROOT/Support" "$NEW/Support"; then
+                        echo "ERROR: could not preserve Support — launcher NOT updated"
+                        rm -rf "$NEW"
+                        exit 1
+                    fi
                 fi
                 if [ -d "$ROOT/portable-data" ]; then
-                    /usr/bin/ditto "$ROOT/portable-data" "$NEW/portable-data" || true
+                    if ! /usr/bin/ditto "$ROOT/portable-data" "$NEW/portable-data"; then
+                        echo "ERROR: could not preserve portable-data — launcher NOT updated"
+                        rm -rf "$NEW"
+                        exit 1
+                    fi
                 fi
                 if [ ! -f "$NEW/run.sh" ] || [ ! -x "$NEW/jdk/Contents/Home/bin/java" ]; then
                     echo "ERROR: staged payload failed verification — launcher NOT updated"

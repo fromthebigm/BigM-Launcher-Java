@@ -173,8 +173,8 @@ public final class InstallEngine {
         return backup;
     }
 
-    private static void rsyncPayloadOverInstall(Path payload, Path installDir,
-                                                List<String> preserve)
+    static void rsyncPayloadOverInstall(Path payload, Path installDir,
+                                        List<String> preserve)
             throws IOException, InterruptedException {
         List<String> command = new ArrayList<>(List.of("/usr/bin/rsync", "-a", "--delete"));
         for (String kept : preserve) command.add("--exclude=" + kept);
